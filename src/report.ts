@@ -1,4 +1,4 @@
-import { type Period, type State, fmt, total } from "./core";
+import { type Period, type State, fmt, total, frequencyLabel } from "./core";
 import { formulaLabel, unitsLabel } from "./formula";
 import { download } from "./store";
 type Sheet = { title: string; head: string[]; body: (string | number)[][] };
@@ -274,7 +274,12 @@ export async function report(
       : scope === "groups"
         ? "物资分配"
         : sections[0].title);
-  const formula = formulaLabel(p.formula);
+  const formula = [
+    formulaLabel(p.formula),
+    scope !== "stats" && frequencyLabel(p),
+  ]
+    .filter(Boolean)
+    .join("　·　");
   if (type === "PDF") return pdf(title, sections, file, formula);
   if (type === "PNG") return png(title, sections, dark, file, formula);
   const data = [

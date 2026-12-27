@@ -229,6 +229,7 @@ const award = z.object({
   minus: nat,
   final: nat,
   sources: z.array(text),
+  trips: nat.optional(),
 });
 export type Award = z.infer<typeof award>;
 const result = z.object({
@@ -257,12 +258,27 @@ export function transfer(rows: Award[], move: Move) {
   b.final += move.qty;
   return true;
 }
+// The previous snapshot already includes its day. UTC avoids daylight-saving shifts.
+export function periodDays(previous: string | undefined, current: string) {
+  const midnight = (date: string) => {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) return NaN;
+    const ms = Date.parse(date + "T00:00:00Z");
+    return Number.isFinite(ms) &&
+      new Date(ms).toISOString().slice(0, 10) === date
+      ? ms
+      : NaN;
+  };
+  const days = (midnight(current) - midnight(previous ?? "")) / 86400000;
+  return Number.isSafeInteger(days) && days > 0 ? days : null;
+}
+export const missingDays = "请补齐前后两期日期并确保本期更晚，或手填本期天数";
 export function allocate(
   g: Group,
   stats: Stat[],
   members: Member[],
   groups = [g],
   split = false,
+  days?: number | null,
 ): Result {
   const rows: Award[] = [];
   const fail = (issue: string): Result => ({
@@ -273,6 +289,8 @@ export function allocate(
   });
   if (!g.name.trim()) return fail("请填写物资名称");
   if (g.plan > g.stock) return fail("计划发放超过库存");
+  if (days !== undefined && (!days || days < 1 || !Number.isSafeInteger(days)))
+    return fail(missingDays);
   if (stats.some((r) => r.avg !== null && r.score === null))
     return fail("积分公式存在无效结果，暂停分配");
   const map = new Map(stats.map((r) => [r.id, r]));
@@ -291,17 +309,29 @@ export function allocate(
   for (const m of roots) {
     const opt = g.people[m.id];
     const sources = joined.filter((s) => g.people[s.id].merge === m.id);
-    const score = total([m, ...sources], (s) => map.get(s.id)?.score ?? 0);
+    const accounts = [m, ...sources];
+    const score = total(accounts, (s) => map.get(s.id)?.score ?? 0);
     if (!Number.isFinite(score)) return fail("合并积分溢出，请调整积分公式");
-    const k =
-      opt.k ??
-      (split ? 1 / groups.filter((h) => h.people[m.id]?.join).length : 1);
+    const trips = days
+      ? total(accounts, (s) => {
+          const row = map.get(s.id);
+          return row && !row.error && row.score !== null && row.dn && row.dn > 0
+            ? row.dn
+            : 0;
+        })
+      : 0;
+    if (!Number.isSafeInteger(trips)) return fail("合并次数过大");
+    const divisor = split
+      ? groups.filter((h) => h.people[m.id]?.join).length
+      : 1;
+    const k = opt.k ?? (days ? trips / days : 1) / divisor;
     const fixed = opt.fixed;
     rows.push({
       id: m.id,
       name: map.get(m.id)?.name ?? m.name,
       score,
       k,
+      ...(days ? { trips } : {}),
       w: fixed ? 0 : score * k,
       p: 0,
       q: 0,
@@ -370,6 +400,12 @@ const period = z.object({
   readings: strMap(reading),
   groups: z.array(group),
   split: flag,
+  frequency: z
+    .object({
+      days: z.int().positive().nullable(),
+      override: z.int().positive().optional(),
+    })
+    .optional(),
   stats: z.array(stat),
   results: z.array(result),
   locked: text,
@@ -377,7 +413,7 @@ const period = z.object({
   size: nat,
 });
 export const schema = z.object({
-  version: z.literal(3),
+  version: z.literal(4),
   formulas: z.array(formulaSchema),
   fleet: text,
   light: flag,
@@ -387,6 +423,19 @@ export const schema = z.object({
 });
 export type Period = z.infer<typeof period>;
 export type State = z.infer<typeof schema>;
+export function frequencyLabel(p: Period) {
+  if (!p.frequency) return "";
+  const { days, override } = p.frequency;
+  if (!days) return "自动系数待补天数";
+  return (
+    "自动系数 = 有效新增次数 ÷ " +
+    days +
+    " 天" +
+    (override ? "（手填）" : "") +
+    (p.split ? " ÷ 申请组数" : "") +
+    "，手填系数优先"
+  );
+}
 export function newPeriod(name: string): Period {
   return {
     id: uid(),
@@ -409,7 +458,7 @@ export function newPeriod(name: string): Period {
 export function init(): State {
   const p = newPeriod("第 1 期");
   return {
-    version: 3,
+    version: 4,
     formulas: [],
     fleet: "我的舰队",
     light: false,
@@ -422,9 +471,19 @@ export const selected = (s: State) =>
   s.periods.find((p) => p.id === s.current)!;
 export function recalc(s: State) {
   s.periods.forEach((p, i) => {
-    if (p.locked) return;
+    if (p.locked) {
+      if (
+        p.frequency &&
+        !p.frequency.override &&
+        p.frequency.days !== periodDays(s.periods[i - 1]?.date, p.date)
+      )
+        p.stale = true;
+      return;
+    }
     const scorer = compileFormula(p.formula.expression);
     const prev = s.periods[i - 1];
+    if (p.frequency)
+      p.frequency.days = p.frequency.override ?? periodDays(prev?.date, p.date);
     p.size = s.members.filter((m) => m.active).length;
     p.stats = s.members
       .filter((m) => p.readings[m.id])
@@ -438,7 +497,7 @@ export function recalc(s: State) {
         ),
       );
     p.results = p.groups.map((g) =>
-      allocate(g, p.stats, s.members, p.groups, p.split),
+      allocate(g, p.stats, s.members, p.groups, p.split, p.frequency?.days),
     );
   });
   return s;
@@ -456,7 +515,7 @@ export function validate(input: unknown) {
   ) {
     input = {
       ...input,
-      version: 3,
+      version: 4,
       formulas: [],
       periods: input.periods.map((p) => ({ ...p, formula: defaultFormula() })),
     };
@@ -467,9 +526,9 @@ export function validate(input: unknown) {
     input &&
     typeof input === "object" &&
     "version" in input &&
-    input.version === 2
+    (input.version === 2 || input.version === 3)
   )
-    input = { ...input, version: 3 };
+    input = { ...input, version: 4 };
   const s = schema.parse(input);
   const unique = (a: string[]) => new Set(a).size === a.length;
   if (!unique([...presets, ...s.formulas].map((f) => f.name)))
@@ -496,6 +555,12 @@ export function validate(input: unknown) {
         throw Error(p.name + " 的当期昵称与成员档案不符");
     }
     if (p.locked) {
+      if (
+        p.frequency &&
+        (!p.frequency.days ||
+          (p.frequency.override && p.frequency.override !== p.frequency.days))
+      )
+        throw Error(p.name + " 的结算天数无效");
       const score = compileFormula(p.formula.expression);
       for (const row of p.stats) {
         if (

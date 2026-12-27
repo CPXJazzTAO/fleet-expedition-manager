@@ -158,6 +158,7 @@ function App() {
               if (f.has("copy")) {
                 const last = s.periods.at(-1)!;
                 x.split = last.split;
+                if (last.frequency) x.frequency = { days: null };
                 x.groups = last.groups.map((g, i) => ({
                   ...g,
                   stock: Math.max(

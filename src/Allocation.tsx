@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import {
   fmt,
+  frequencyLabel,
+  missingDays,
+  periodDays,
   newGroup,
   pref,
   total,
@@ -27,21 +30,34 @@ function Amount({
   onChange,
   decimal = false,
   placeholder,
+  autoValue,
+  label,
 }: {
   value: number | null;
   onChange: (n: number | null) => void;
   decimal?: boolean;
   placeholder?: string;
+  autoValue?: number;
+  label?: string;
 }) {
+  const [editing, setEditing] = useState(false);
   return (
     <input
       className="num"
+      aria-label={label}
       type="number"
       min="0"
       step={decimal ? "any" : 1}
       placeholder={placeholder}
-      value={value ?? ""}
-      onFocus={(e) => e.target.select()}
+      value={
+        value ??
+        (!editing && autoValue != null ? Number(autoValue.toFixed(4)) : "")
+      }
+      onFocus={(e) => {
+        setEditing(true);
+        e.target.select();
+      }}
+      onBlur={() => setEditing(false)}
       onChange={(e) => {
         const x = e.target.value,
           n = +x;
@@ -172,7 +188,7 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
           </div>
         </details>
       )}
-      {issue && (
+      {issue && issue !== missingDays && (
         <div className="alert">
           {issue} · 未分配 {remaining} 件
         </div>
@@ -226,10 +242,31 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
                             ) : (
                               <Amount
                                 decimal
+                                label={names(m.id) + " 分配系数"}
+                                autoValue={p.frequency ? a?.k : undefined}
                                 placeholder={fmt(a?.k, 4)}
                                 value={o.k}
                                 onChange={(k) => patch(m.id, { k })}
                               />
+                            )}
+                            {p.frequency && (
+                              <p
+                                className={o?.k != null ? "gold" : "rate-hint"}
+                              >
+                                {o?.k != null
+                                  ? "手填"
+                                  : a?.trips != null
+                                    ? a.trips +
+                                      " ÷ " +
+                                      p.frequency.days +
+                                      (p.split
+                                        ? " ÷ " +
+                                          p.groups.filter(
+                                            (h) => h.people[m.id]?.join,
+                                          ).length
+                                        : "")
+                                    : "待计算"}
+                              </p>
                             )}
                           </td>
                           <td>{fmt(a?.w)}</td>
@@ -312,8 +349,10 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
       {!read && (
         <div className="bar">
           <p>
-            系数留空使用默认值，可填 0、0.5、1 或其他非负数。固定数量大于 0
-            时退出比例分配。
+            {p.frequency
+              ? "清空手填系数即可恢复自动计算。"
+              : "系数留空使用默认值。"}
+            可填 0、0.5、1 或其他非负数。固定数量大于 0 时退出比例分配。
           </p>
           <div className="actions">
             {!!g.moves.length && (
@@ -378,24 +417,118 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
     </div>
   );
 }
+function CoefficientOptions() {
+  const { p, prev } = useFleet();
+  const rule = p.frequency;
+  const days = periodDays(prev?.date, p.date);
+  return (
+    <div className="coefficient-options">
+      <div className="actions">
+        <label>
+          <input
+            type="checkbox"
+            disabled={!!p.locked}
+            checked={!!rule}
+            onChange={(e) =>
+              update((s, p) => {
+                if (e.target.checked) p.frequency = { days: null };
+                else delete p.frequency;
+              })
+            }
+          />
+          按远征次数自动填系数
+        </label>
+        {(rule?.days ?? days) != null && (
+          <span className="rate-hint">本期 {rule?.days ?? days} 天</span>
+        )}
+        <label>
+          <input
+            type="checkbox"
+            disabled={!!p.locked}
+            checked={p.split}
+            onChange={(e) => update((s, p) => (p.split = e.target.checked))}
+          />
+          多物资申请自动均分系数
+        </label>
+      </div>
+      {rule && (
+        <>
+          <div className="actions">
+            {!p.locked && (
+              <>
+                <label>
+                  手填天数
+                  <input
+                    className="num"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder={days ? String(days) : "待补"}
+                    value={rule.override ?? ""}
+                    onChange={(e) => {
+                      const raw = e.target.value,
+                        n = Number(raw);
+                      if (raw && (!Number.isSafeInteger(n) || n <= 0)) return;
+                      update((s, p) => {
+                        p.frequency = {
+                          days: null,
+                          ...(raw ? { override: n } : {}),
+                        };
+                      });
+                    }}
+                  />
+                </label>
+                {rule.override && (
+                  <button
+                    onClick={() =>
+                      update((s, p) => {
+                        p.frequency = { days: null };
+                      })
+                    }
+                  >
+                    恢复按日期计算
+                  </button>
+                )}
+                {days && (
+                  <p>
+                    {prev?.date} 至 {p.date}，相隔 {days} 天
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <p className={rule.days ? "" : "gold"}>
+            {rule.days
+              ? frequencyLabel(p) +
+                "。倍率可超过 1，合并账号按有效次数之和计算。"
+              : missingDays + "。暂不分配。"}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 export default function Allocation() {
   const { p } = useFleet(),
     [preview, show] = useState(false),
     rows = p.results.flatMap((r) => r.rows);
   const plan = total(p.groups, (g) => g.plan),
     assigned = total(rows, (r) => r.final);
-  const issue = p.stats.some((x) => x.avg != null && x.score == null)
-    ? "请先修正积分公式"
-    : new Set(p.groups.map((g) => g.name.trim())).size !== p.groups.length
-      ? "物资名称重复，请修改"
-      : p.stats.some((x) => x.block)
-        ? "请先在录入页处理未完成的基准或异常确认"
-        : p.results.find((x) => x.issue)?.issue ||
-          (!p.name.trim() || !p.date
-            ? "请填写周期名称与日期"
-            : !p.stats.length && !plan
-              ? "暂无可结算记录"
-              : "");
+  const issue =
+    p.frequency && !p.frequency.days
+      ? missingDays
+      : p.stats.some((x) => x.avg != null && x.score == null)
+        ? "请先修正积分公式"
+        : new Set(p.groups.map((g) => g.name.trim())).size !== p.groups.length
+          ? "物资名称重复，请修改"
+          : p.stats.some((x) => x.block)
+            ? "请先在录入页处理未完成的基准或异常确认"
+            : p.results.find((x) => x.issue)?.issue ||
+              (!p.name.trim() || !p.date
+                ? "请填写周期名称与日期"
+                : !p.stats.length && !plan
+                  ? "暂无可结算记录"
+                  : "");
   return (
     <>
       <div className="panel stack">
@@ -413,16 +546,8 @@ export default function Allocation() {
             </div>
           ))}
         </div>
+        <CoefficientOptions />
         <div className="bar">
-          <label>
-            <input
-              type="checkbox"
-              disabled={!!p.locked}
-              checked={p.split}
-              onChange={(e) => update((s, p) => (p.split = e.target.checked))}
-            />
-            多物资申请自动均分系数
-          </label>
           <div className="actions">
             {!p.locked && (
               <>
@@ -448,7 +573,7 @@ export default function Allocation() {
             </button>
           </div>
         </div>
-        {issue && <p className="gold">{issue}</p>}
+        {issue && issue !== missingDays && <p className="gold">{issue}</p>}
       </div>
       <Scoring />
       {!p.groups.length && <Empty>添加物资后设置需求与库存</Empty>}
@@ -459,6 +584,7 @@ export default function Allocation() {
         <Dialog wide title={p.name + " · 分配预览"} close={() => show(false)}>
           <div className="stack">
             <p>{formulaLabel(p.formula)}</p>
+            {p.frequency && <p>{frequencyLabel(p)}</p>}
             <p>
               本期共发放 {assigned} 件。{p.stats.filter((x) => x.error).length}{" "}
               条异常记录未计入比例分配。

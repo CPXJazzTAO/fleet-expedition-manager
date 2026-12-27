@@ -267,6 +267,20 @@ input.num {
   width: 88px;
   text-align: right;
 }
+.coefficient-options {
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  background: var(--input);
+  border-radius: 8px;
+}
+.coefficient-options .actions {
+  column-gap: 16px;
+}
+.rate-hint {
+  color: var(--accent);
+  font-size: 13px;
+}
 .stack {
   display: flex;
   flex-direction: column;
