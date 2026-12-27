@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.work/
+*.zip
+*.log
+.env*
+*.local
+*.tsbuildinfo
+.vscode/
+.DS_Store
+backup*.json
