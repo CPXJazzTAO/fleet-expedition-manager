@@ -24,6 +24,8 @@ import {
   Plus,
 } from "lucide-react";
 import { newPeriod } from "./core";
+import { FormulaOptions } from "./Scoring";
+import { presets, sameFormula } from "./formula";
 import { update, useFleet, openDB, backup } from "./store";
 import { Dialog } from "./UI";
 import Home from "./Home";
@@ -147,6 +149,10 @@ function App() {
               if (!name || s.periods.some((x) => x.name === name))
                 return alert("请填写不重复的周期名称");
               const x = newPeriod(name);
+              x.formula = {
+                ...([...presets, ...s.formulas][Number(f.get("formula"))] ??
+                  s.periods.at(-1)!.formula),
+              };
               x.date = String(f.get("date"));
               x.note = String(f.get("note"));
               if (f.has("copy")) {
@@ -193,6 +199,20 @@ function App() {
               <input name="note" />
             </label>
             <p>按创建顺序续接「{s.periods.at(-1)!.name}」的累计数据。</p>
+            <label>
+              积分公式
+              <select
+                name="formula"
+                defaultValue={[...presets, ...s.formulas].findIndex((f) =>
+                  sameFormula(f, s.periods.at(-1)!.formula),
+                )}
+              >
+                <FormulaOptions
+                  current={s.periods.at(-1)!.formula}
+                  library={s.formulas}
+                />
+              </select>
+            </label>
             <label>
               <input name="copy" type="checkbox" />
               复制上期物资配置和剩余库存，清空计划与调整

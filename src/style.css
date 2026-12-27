@@ -1,5 +1,53 @@
 @import "tailwindcss" source(none);
 @source "./";
+.scoring code,
+.formula-editor code {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 15px;
+}
+.scoring > .bar > .actions {
+  flex: 1 1 360px;
+}
+.scoring > p {
+  margin-top: 7px;
+}
+.scoring .actions select {
+  max-width: 220px;
+}
+.score-demo {
+  background: var(--input);
+  border-radius: 8px;
+  padding: 14px;
+}
+.score-demo .bar {
+  margin-top: 10px;
+}
+.score-demo span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.score-demo strong {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.scroll.score-table {
+  max-height: 190px;
+}
+.score-table td,
+.score-table th {
+  padding: 8px 10px;
+}
+@media (max-width: 600px) {
+  .scoring .actions select {
+    max-width: 150px;
+  }
+  .scoring .actions code {
+    width: 100%;
+  }
+}
 :root {
   font-family: Inter, "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
   font-size: 15px;

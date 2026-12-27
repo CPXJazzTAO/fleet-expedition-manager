@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Scoring } from "./Scoring";
+import { formulaLabel } from "./formula";
 import {
   Box,
   Plus,
@@ -381,8 +383,9 @@ export default function Allocation() {
     rows = p.results.flatMap((r) => r.rows);
   const plan = total(p.groups, (g) => g.plan),
     assigned = total(rows, (r) => r.final);
-  const issue =
-    new Set(p.groups.map((g) => g.name.trim())).size !== p.groups.length
+  const issue = p.stats.some((x) => x.avg != null && x.score == null)
+    ? "请先修正积分公式"
+    : new Set(p.groups.map((g) => g.name.trim())).size !== p.groups.length
       ? "物资名称重复，请修改"
       : p.stats.some((x) => x.block)
         ? "请先在录入页处理未完成的基准或异常确认"
@@ -446,6 +449,7 @@ export default function Allocation() {
         </div>
         {issue && <p className="gold">{issue}</p>}
       </div>
+      <Scoring />
       {!p.groups.length && <Empty>添加物资后设置需求与库存</Empty>}
       {p.groups.map((g, i) => (
         <GroupCard key={g.id} i={i} />
@@ -453,6 +457,7 @@ export default function Allocation() {
       {preview && (
         <Dialog wide title={p.name + " · 分配预览"} close={() => show(false)}>
           <div className="stack">
+            <p>{formulaLabel(p.formula)}</p>
             <p>
               本期共发放 {assigned} 件。{p.stats.filter((x) => x.error).length}{" "}
               条异常记录未计入比例分配。

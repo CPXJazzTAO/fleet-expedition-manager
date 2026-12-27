@@ -93,7 +93,7 @@ export default function Home() {
   const a = summary(p.stats),
     cycles = s.periods.slice(0, s.periods.indexOf(p) + 1);
   const ranked = p.stats
-    .filter((r) => r.avg != null)
+    .filter((r) => r.avg != null && r[key] != null)
     .sort((a, b) => b[key]! - a[key]!);
   const pie = p.groups
     .map((g, i) => ({

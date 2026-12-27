@@ -1,4 +1,5 @@
 import { type Period, type State, fmt, total } from "./core";
+import { formulaLabel, unitsLabel } from "./formula";
 import { download } from "./store";
 type Sheet = { title: string; head: string[]; body: (string | number)[][] };
 function tables(p: Period, scope: string) {
@@ -46,7 +47,26 @@ async function font() {
   if (!res.ok) throw Error("中文字体加载失败");
   return res.arrayBuffer();
 }
-async function pdf(title: string, sections: Sheet[], file: string) {
+// Keep long expressions readable without cutting off unbroken identifiers.
+function wrapLine(text: string, measure: (s: string) => number, width: number) {
+  const lines: string[] = [];
+  let current = "";
+  for (const c of text) {
+    if (current && measure(current + c) > width) {
+      lines.push(current);
+      current = "";
+    }
+    current += c;
+  }
+  lines.push(current);
+  return lines;
+}
+async function pdf(
+  title: string,
+  sections: Sheet[],
+  file: string,
+  formula: string,
+) {
   const [{ jsPDF }, { autoTable }, buf] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -65,11 +85,16 @@ async function pdf(title: string, sections: Sheet[], file: string) {
   doc.addFileToVFS("Fleet.ttf", btoa(raw));
   doc.addFont("Fleet.ttf", "Fleet", "normal");
   doc.setFont("Fleet", "normal");
-  let y = 50;
+  doc.setFontSize(10);
+  const lines = [title, formula, unitsLabel].flatMap((t) =>
+    wrapLine(t, (x) => doc.getTextWidth(x), 530),
+  );
+  const top = 32 + lines.length * 14;
+  let y = top + 6;
   for (const [i, section] of sections.entries()) {
     if (i && (y > 712 || (i === 1 && sections[0].title === "远征统计"))) {
       doc.addPage();
-      y = 50;
+      y = top + 6;
     }
     doc
       .setFontSize(14)
@@ -78,7 +103,7 @@ async function pdf(title: string, sections: Sheet[], file: string) {
     y += doc.splitTextToSize(section.title, 530).length * 18;
     autoTable(doc, {
       startY: y,
-      margin: { left: 32, right: 32, top: 48, bottom: 38 },
+      margin: { left: 32, right: 32, top, bottom: 38 },
       head: [section.head],
       body: section.body,
       showHead: "everyPage",
@@ -120,7 +145,7 @@ async function pdf(title: string, sections: Sheet[], file: string) {
       .setFont("Fleet", "normal")
       .setFontSize(10)
       .setTextColor("#435873")
-      .text(title, 32, 26, { maxWidth: 530 });
+      .text(lines, 32, 23, { lineHeightFactor: 1.4 });
     doc.text(i + " / " + doc.getNumberOfPages(), 560, 822, { align: "right" });
   }
   download(doc.output("blob"), file + ".pdf");
@@ -130,6 +155,7 @@ async function png(
   sections: Sheet[],
   dark: boolean,
   file: string,
+  formula: string,
 ) {
   const face = await new FontFace("FleetReport", await font()).load();
   document.fonts.add(face);
@@ -155,14 +181,17 @@ async function png(
     ctx.textBaseline = "middle";
     ctx.fillText(String(v), x, y, w);
   };
+  ctx.font = "24px FleetReport";
+  const lines = wrapLine(formula, (x) => ctx.measureText(x).width, 1000);
+  const top = 116 + (lines.length + 1) * 34;
   const pages: Sheet[][] = [[]];
-  let h = 116;
+  let h = top;
   for (const section of sections) {
     let from = 0;
     do {
       if (h + 220 > 15000) {
         pages.push([]);
-        h = 116;
+        h = top;
       }
       const body = section.body.slice(
         from,
@@ -174,11 +203,13 @@ async function png(
     } while (from < section.body.length);
   }
   for (const [page, parts] of pages.entries()) {
-    canvas.height = 116 + total(parts, (x) => 154 + 62 * x.body.length);
+    canvas.height = top + total(parts, (x) => 154 + 62 * x.body.length);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 1080, canvas.height);
     draw(title, 38, 54, 1000, 36, fg);
-    let y = 95;
+    lines.forEach((line, i) => draw(line, 38, 108 + i * 34, 1000, 24, accent));
+    draw(unitsLabel, 38, 108 + lines.length * 34, 1000, 22, muted);
+    let y = top - 21;
     for (const a of parts) {
       draw(a.title, 38, y + 28, 1000, 30, accent);
       y += 66;
@@ -243,10 +274,13 @@ export async function report(
       : scope === "groups"
         ? "物资分配"
         : sections[0].title);
-  if (type === "PDF") return pdf(title, sections, file);
-  if (type === "PNG") return png(title, sections, dark, file);
+  const formula = formulaLabel(p.formula);
+  if (type === "PDF") return pdf(title, sections, file, formula);
+  if (type === "PNG") return png(title, sections, dark, file, formula);
   const data = [
     [title],
+    [formula],
+    [unitsLabel],
     ...sections.flatMap((a) => [[a.title], a.head, ...a.body, []]),
   ];
   if (type === "群聊文本") return data.map((row) => row.join("　")).join("\n");
@@ -272,7 +306,18 @@ export async function report(
   const x = await import("xlsx"),
     book = x.utils.book_new();
   sections.forEach((a, i) => {
-    const sheet = x.utils.aoa_to_sheet([[title], [a.title], a.head, ...a.body]);
+    const sheet = x.utils.aoa_to_sheet([
+      [title],
+      [formula],
+      [unitsLabel],
+      [a.title],
+      a.head,
+      ...a.body,
+    ]);
+    sheet["!merges"] = [0, 1, 2, 3].map((r) => ({
+      s: { r, c: 0 },
+      e: { r, c: 4 },
+    }));
     sheet["!cols"] = [28, 22, 16, 24, 16].map((wch) => ({ wch }));
     x.utils.book_append_sheet(
       book,

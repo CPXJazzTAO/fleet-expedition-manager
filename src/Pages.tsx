@@ -1,3 +1,4 @@
+import { Scoring, FormulaLibrary } from "./Scoring";
 import { useState, Fragment } from "react";
 import {
   Plus,
@@ -298,6 +299,7 @@ export function Stats() {
     });
   return (
     <>
+      <Scoring />
       <div className="panel stack">
         <div className="bar">
           <div className="actions">
@@ -444,6 +446,7 @@ export function History() {
               {[
                 "统计周期",
                 "日期",
+                "积分公式",
                 "活跃人数",
                 "新增伤害",
                 "发放数量",
@@ -470,6 +473,7 @@ export function History() {
                     <p>{p.note}</p>
                   </td>
                   <td>{p.date}</td>
+                  <td title={p.formula.expression}>{p.formula.name}</td>
                   <td>{a.active}</td>
                   <td>{fmt(a.d, 0)}</td>
                   <td>
@@ -578,6 +582,7 @@ export function Preferences() {
           浅色模式
         </label>
       </div>
+      <FormulaLibrary />
       <div className="panel stack">
         <h2>数据备份与恢复</h2>
         <div className="alert">
@@ -585,7 +590,7 @@ export function Preferences() {
         </div>
         <p>
           本地共 {s.members.length} 位成员、{s.periods.length}{" "}
-          个周期。备份包含全部档案、统计快照、物资配置和调整记录。
+          个周期。备份包含全部档案、统计快照、物资配置、调整记录、每期积分公式和自定义公式库。
         </p>
         <div className="actions">
           <button className="primary" onClick={() => backup(s)}>
@@ -635,6 +640,10 @@ export function Preferences() {
               次已结算
             </p>
             <p>{incoming.periods.map((p) => p.name).join("、")}</p>
+            <p>
+              自定义积分公式 {incoming.formulas.length} 个　
+              {incoming.formulas.map((f) => f.name).join("、")}
+            </p>
             <p>
               重复成员 ID{" "}
               {

@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  compileFormula,
+  defaultFormula,
+  formulaSchema,
+  presets,
+  type Scorer,
+} from "./formula";
 const id = z.uuid(),
   text = z.string(),
   flag = z.boolean(),
@@ -121,6 +128,7 @@ export function calculate(
   r: Reading,
   prev?: Reading,
   last: number | null = null,
+  scorer: Scorer = Math.sqrt,
 ): Stat {
   const row: Stat = {
     id: m.id,
@@ -171,8 +179,16 @@ export function calculate(
         )
       : stop("无新增");
   row.avg = row.dd / row.dn / 10000;
-  row.score = Math.sqrt(row.avg);
   if (last) row.change = (row.avg / last - 1) * 100;
+  try {
+    row.score = scorer(row.avg);
+  } catch (e) {
+    return stop(
+      "积分公式错误 · " + (e instanceof Error ? e.message : "请检查公式"),
+      true,
+      true,
+    );
+  }
   return row;
 }
 export function summary(rows: Stat[]) {
@@ -245,6 +261,8 @@ export function allocate(
   });
   if (!g.name.trim()) return fail("请填写物资名称");
   if (g.plan > g.stock) return fail("计划发放超过库存");
+  if (stats.some((r) => r.avg !== null && r.score === null))
+    return fail("积分公式存在无效结果，暂停分配");
   const map = new Map(stats.map((r) => [r.id, r]));
   const joined = members.filter(
     (m) => m.active && m.participate && g.people[m.id]?.join,
@@ -262,6 +280,7 @@ export function allocate(
     const opt = g.people[m.id];
     const sources = joined.filter((s) => g.people[s.id].merge === m.id);
     const score = total([m, ...sources], (s) => map.get(s.id)?.score ?? 0);
+    if (!Number.isFinite(score)) return fail("合并积分溢出，请调整积分公式");
     const k =
       opt.k ??
       (split ? 1 / groups.filter((h) => h.people[m.id]?.join).length : 1);
@@ -332,6 +351,7 @@ export function allocate(
 }
 const period = z.object({
   id,
+  formula: formulaSchema,
   name: text,
   date: text,
   note: text,
@@ -345,7 +365,8 @@ const period = z.object({
   size: nat,
 });
 export const schema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
+  formulas: z.array(formulaSchema),
   fleet: text,
   light: flag,
   members: z.array(member),
@@ -357,6 +378,7 @@ export type State = z.infer<typeof schema>;
 export function newPeriod(name: string): Period {
   return {
     id: uid(),
+    formula: defaultFormula(),
     name,
     date: today(),
     note: "",
@@ -375,7 +397,8 @@ export function newPeriod(name: string): Period {
 export function init(): State {
   const p = newPeriod("第 1 期");
   return {
-    version: 1,
+    version: 2,
+    formulas: [],
     fleet: "我的舰队",
     light: false,
     members: [],
@@ -388,6 +411,7 @@ export const selected = (s: State) =>
 export function recalc(s: State) {
   s.periods.forEach((p, i) => {
     if (p.locked) return;
+    const scorer = compileFormula(p.formula.expression);
     const prev = s.periods[i - 1];
     p.size = s.members.filter((m) => m.active).length;
     p.stats = s.members
@@ -398,6 +422,7 @@ export function recalc(s: State) {
           p.readings[m.id],
           prev?.readings[m.id],
           prev?.stats.find((r) => r.id === m.id)?.avg,
+          scorer,
         ),
       );
     p.results = p.groups.map((g) =>
@@ -407,8 +432,27 @@ export function recalc(s: State) {
   return s;
 }
 export function validate(input: unknown) {
+  // v1 used sqrt(A) for every period. Migrate the metadata only, leaving
+  // all settled scores, quantities, and transfers intact.
+  if (
+    input &&
+    typeof input === "object" &&
+    "version" in input &&
+    input.version === 1 &&
+    "periods" in input &&
+    Array.isArray(input.periods)
+  ) {
+    input = {
+      ...input,
+      version: 2,
+      formulas: [],
+      periods: input.periods.map((p) => ({ ...p, formula: defaultFormula() })),
+    };
+  }
   const s = schema.parse(input);
   const unique = (a: string[]) => new Set(a).size === a.length;
+  if (!unique([...presets, ...s.formulas].map((f) => f.name)))
+    throw Error("积分公式名称重复");
   const ids = s.members.map((m) => m.id);
   if (
     !unique(ids) ||
@@ -418,6 +462,20 @@ export function validate(input: unknown) {
   )
     throw Error("成员、昵称或周期重复，或当前周期缺失");
   for (const p of s.periods) {
+    if (p.locked) {
+      const score = compileFormula(p.formula.expression);
+      for (const row of p.stats) {
+        if (
+          row.avg === null
+            ? row.score !== null
+            : row.score === null ||
+              Math.abs(score(row.avg) - row.score) >
+                Number.EPSILON * 8 * Math.abs(row.score)
+        ) {
+          throw Error(p.name + " 的积分公式与结算快照不符");
+        }
+      }
+    }
     if (
       !unique(p.groups.map((g) => g.id)) ||
       [

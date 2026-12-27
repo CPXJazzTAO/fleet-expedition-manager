@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, Download, Inbox } from "lucide-react";
 import { fmt, type Member } from "./core";
+import { formulaLabel } from "./formula";
 import { useFleet, toast } from "./store";
 export function Dialog({
   title,
@@ -121,13 +122,19 @@ export function Export({ scope = "all" }: { scope?: string }) {
   }
   return (
     <>
-      <button onClick={() => set(true)}>
+      <button
+        onClick={() => {
+          write("");
+          set(true);
+        }}
+      >
         <Download />
         导出报表
       </button>
       {show && (
         <Dialog title="导出报表" close={() => set(false)}>
           <div className="stack">
+            <p>{formulaLabel(p.formula)}</p>
             <label>
               报表范围
               <select
