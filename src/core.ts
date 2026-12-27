@@ -14,15 +14,18 @@ const id = z.uuid(),
   strMap = <T extends z.ZodType>(schema: T) => z.record(id, schema);
 const member = z.object({
   id,
+  code: text.trim().min(1).optional(),
   name: text.min(1),
   aliases: z.array(text),
+  nicknames: z.array(text.trim().min(1)).optional(),
   joined: text,
   note: text,
-  active: flag,
+  active: flag.nullable(),
   participate: flag,
   owner: text,
 });
 const reading = z.object({
+  recordedName: text.min(1).optional(),
   d: text,
   n: text,
   note: text,
@@ -75,13 +78,22 @@ export function newMember(name: string): Member {
     participate: true,
   };
 }
+export function identifiers(m: Member) {
+  return [
+    m.name,
+    ...m.aliases,
+    ...(m.nicknames ?? []),
+    ...(m.code ? [m.code] : []),
+  ];
+}
 export function match(ms: Member[], name: string) {
-  return ms.find((m) => m.name === name || m.aliases.includes(name));
+  return ms.find((m) => identifiers(m).includes(name));
 }
 export function rename(m: Member, name: string) {
   if (m.name !== name) {
     m.aliases = [...new Set([...m.aliases, m.name])].filter((n) => n !== name);
     m.name = name;
+    if (m.nicknames) m.nicknames = m.nicknames.filter((n) => n !== name);
   }
 }
 export function blank(): Reading {
@@ -132,7 +144,7 @@ export function calculate(
 ): Stat {
   const row: Stat = {
     id: m.id,
-    name: m.name,
+    name: r.recordedName ?? m.name,
     d: integer(r.d) ? +r.d : null,
     n: integer(r.n) ? +r.n : null,
     pd: null,
@@ -287,7 +299,7 @@ export function allocate(
     const fixed = opt.fixed;
     rows.push({
       id: m.id,
-      name: m.name,
+      name: map.get(m.id)?.name ?? m.name,
       score,
       k,
       w: fixed ? 0 : score * k,
@@ -298,7 +310,7 @@ export function allocate(
       plus: 0,
       minus: 0,
       final: fixed,
-      sources: sources.map((s) => s.name),
+      sources: sources.map((s) => map.get(s.id)?.name ?? s.name),
     });
   }
   const weight = total(rows, (r) => r.w),
@@ -365,7 +377,7 @@ const period = z.object({
   size: nat,
 });
 export const schema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   formulas: z.array(formulaSchema),
   fleet: text,
   light: flag,
@@ -397,7 +409,7 @@ export function newPeriod(name: string): Period {
 export function init(): State {
   const p = newPeriod("第 1 期");
   return {
-    version: 2,
+    version: 3,
     formulas: [],
     fleet: "我的舰队",
     light: false,
@@ -444,11 +456,20 @@ export function validate(input: unknown) {
   ) {
     input = {
       ...input,
-      version: 2,
+      version: 3,
       formulas: [],
       periods: input.periods.map((p) => ({ ...p, formula: defaultFormula() })),
     };
   }
+  // Older clients drop snapshot names and external identifiers during parsing.
+  // A separate version prevents those clients from overwriting richer backups.
+  if (
+    input &&
+    typeof input === "object" &&
+    "version" in input &&
+    input.version === 2
+  )
+    input = { ...input, version: 3 };
   const s = schema.parse(input);
   const unique = (a: string[]) => new Set(a).size === a.length;
   if (!unique([...presets, ...s.formulas].map((f) => f.name)))
@@ -456,12 +477,24 @@ export function validate(input: unknown) {
   const ids = s.members.map((m) => m.id);
   if (
     !unique(ids) ||
-    !unique(s.members.flatMap((m) => [m.name, ...m.aliases])) ||
+    !unique(s.members.flatMap(identifiers)) ||
     !unique(s.periods.map((p) => p.id)) ||
     !selected(s)
   )
-    throw Error("成员、昵称或周期重复，或当前周期缺失");
+    throw Error("成员、编号、昵称、别称或周期重复，或当前周期缺失");
   for (const p of s.periods) {
+    for (const [key, reading] of Object.entries(p.readings)) {
+      if (
+        reading.recordedName &&
+        !s.members.some(
+          (m) =>
+            m.id === key &&
+            (m.name === reading.recordedName ||
+              m.aliases.includes(reading.recordedName!)),
+        )
+      )
+        throw Error(p.name + " 的当期昵称与成员档案不符");
+    }
     if (p.locked) {
       const score = compileFormula(p.formula.expression);
       for (const row of p.stats) {

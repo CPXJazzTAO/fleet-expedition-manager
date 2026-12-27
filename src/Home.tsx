@@ -124,7 +124,7 @@ export default function Home() {
         <div className="actions">
           <h1>{s.fleet}</h1>
           <span className="badge">● {p.locked ? "已结算" : "草稿"}</span>
-          <span className="date">{p.date}</span>
+          <span className="date">{p.date || "日期待补"}</span>
         </div>
         <div className="actions">
           <button

@@ -25,7 +25,7 @@ export default function Entry() {
     });
   };
   const list = s.members
-    .filter((m) => m.active || p.readings[m.id])
+    .filter((m) => m.active !== false || p.readings[m.id])
     .filter((m) => !p.locked || p.readings[m.id]);
   const keys = ["d", "n", "note"] as const;
   function edit(id: string, patch: Partial<Reading>) {
@@ -163,7 +163,10 @@ export default function Entry() {
                     stat = p.stats.find((a) => a.id === id);
                   return (
                     <tr key={id} className={stat?.error ? "danger" : ""}>
-                      <td>{p.locked ? stat?.name : m.name}</td>
+                      <td>
+                        {stat?.name ?? m.name}
+                        {m.code && <p>{m.code}</p>}
+                      </td>
                       {(["pd", "pn"] as const).map((k, j) => (
                         <td key={k}>
                           {p.locked ? (
@@ -193,7 +196,7 @@ export default function Entry() {
                         <td key={k}>
                           <input
                             className="cell"
-                            aria-label={m.name + k}
+                            aria-label={(stat?.name ?? m.name) + k}
                             id={"cell" + i + "-" + j}
                             disabled={!!p.locked}
                             value={r?.[k] ?? ""}

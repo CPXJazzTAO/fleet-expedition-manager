@@ -71,6 +71,7 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
   }
   const names = (id: string) =>
     rows.find((a) => a.id === id)?.name ||
+    p.readings[id]?.recordedName ||
     s.members.find((m) => m.id === id)?.name;
   return (
     <div className="panel stack">
@@ -164,7 +165,7 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
                     patch(m.id, { join: e.target.checked, merge: "" })
                   }
                 />
-                {m.name}
+                {names(m.id)}
               </label>
             ))}
             {!people.length && <p>暂无可参与分配的在队成员</p>}
@@ -207,7 +208,7 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
                   return (
                     <tr key={m.id}>
                       <td>
-                        {m.name}
+                        {names(m.id)}
                         {!!a?.sources.length && (
                           <p>含 {a.sources.join("、")}</p>
                         )}
@@ -272,7 +273,7 @@ function GroupCard({ i, preview = false }: { i: number; preview?: boolean }) {
                               )
                               .map((t) => (
                                 <option key={t.id} value={t.id}>
-                                  {t.name}
+                                  {names(t.id)}
                                 </option>
                               ))}
                           </select>

@@ -7,6 +7,7 @@ import {
   match,
   newGroup,
   newMember,
+  newPeriod,
   pref,
   recalc,
   rename,
@@ -172,4 +173,53 @@ it("备份重复成员及错误总数不可恢复", () => {
   s.periods[0].locked = "test";
   s.periods[0].groups[0].plan = 10;
   expect(() => validate(s)).toThrow();
+});
+it("成员编号、旧名和别称共用一个 UUID，重算保留当期昵称", () => {
+  const s = init(),
+    m = {
+      ...newMember("新昵称"),
+      code: "TEST-A",
+      aliases: ["旧昵称"],
+      nicknames: ["简称"],
+    };
+  s.members.push(m);
+  s.periods.push(newPeriod("下一期"));
+  s.periods[0].readings[m.id] = {
+    ...read(15000000001, 200),
+    mode: "base",
+    recordedName: "旧昵称",
+  };
+  s.periods[1].readings[m.id] = {
+    ...read(15000050001, 202),
+    recordedName: "新昵称",
+  };
+  const copy = validate(JSON.parse(JSON.stringify(recalc(s))));
+  for (const key of ["旧昵称", "新昵称", "简称", "TEST-A"])
+    expect(match(copy.members, key)?.id).toBe(m.id);
+  expect(copy.periods[0].stats[0]).toMatchObject({
+    name: "旧昵称",
+    avg: null,
+    d: 15000000001,
+  });
+  expect(copy.periods[1].stats[0]).toMatchObject({
+    name: "新昵称",
+    dd: 50000,
+    dn: 2,
+    avg: 2.5,
+  });
+  copy.members.push({ ...newMember("另一位"), code: "TEST-A" });
+  expect(() => validate(copy)).toThrow();
+});
+it("缺失、零值、在队情况未确认和旧备份兼容", () => {
+  const s = init(),
+    m = newMember("未确认");
+  m.active = null;
+  s.members.push(m);
+  s.periods.push(newPeriod("下期"));
+  s.periods[0].readings[m.id] = { ...read(0, 0), mode: "base" };
+  const copy = validate({ ...s, version: 2 });
+  expect(copy.members[0].active).toBeNull();
+  expect(copy.periods[0].stats[0]).toMatchObject({ d: 0, n: 0, score: null });
+  expect(copy.periods[1].stats).toEqual([]);
+  expect(copy.periods[1].readings).toEqual({});
 });

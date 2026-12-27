@@ -125,6 +125,9 @@ export default function Import({
           if (!members)
             p.readings[m.id] = {
               ...(p.readings[m.id] ?? blank()),
+              recordedName:
+                p.readings[m.id]?.recordedName ??
+                (m.aliases.includes(name) ? name : m.name),
               d,
               n,
               checked: false,
@@ -294,7 +297,12 @@ export default function Import({
                               {dup(i)
                                 ? "重复成员"
                                 : m
-                                  ? m.name + (m.active ? "" : "（已退队）")
+                                  ? m.name +
+                                    (m.active === null
+                                      ? "（待确认）"
+                                      : m.active
+                                        ? ""
+                                        : "（已退队）")
                                   : "新建"}
                             </td>
                             <td>

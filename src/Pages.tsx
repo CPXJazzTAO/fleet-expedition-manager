@@ -11,6 +11,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import {
   fmt,
+  identifiers,
   match,
   newMember,
   rename,
@@ -34,7 +35,7 @@ import {
 import { Dialog, Export, HistoryButton, Empty } from "./UI";
 import Import from "./Import";
 const matches = (m: Member, q: string) =>
-  [m.name, ...m.aliases, m.owner].some((n) =>
+  [...identifiers(m), m.owner].some((n) =>
     n.toLowerCase().includes(q.trim().toLowerCase()),
   );
 export function Members() {
@@ -47,7 +48,8 @@ export function Members() {
       matches(m, q) &&
       (!filter ||
         (filter === "active" && m.active) ||
-        (filter === "left" && !m.active) ||
+        (filter === "left" && m.active === false) ||
+        (filter === "unknown" && m.active === null) ||
         (filter === "eligible" && m.active && m.participate)),
   );
   return (
@@ -55,7 +57,7 @@ export function Members() {
       <div className="bar panel">
         <div className="actions">
           <input
-            placeholder="搜索昵称、历史昵称或所属玩家"
+            placeholder="搜索编号、昵称、别称或所属玩家"
             value={q}
             onChange={(e) => search(e.target.value)}
           />
@@ -63,6 +65,7 @@ export function Members() {
             <option value="">全部成员</option>
             <option value="active">在队</option>
             <option value="left">已退队</option>
+            <option value="unknown">待确认</option>
             <option value="eligible">参与分配</option>
           </select>
         </div>
@@ -86,6 +89,7 @@ export function Members() {
                   {[
                     "游戏昵称",
                     "历史昵称",
+                    "别称",
                     "所属玩家",
                     "加入时间",
                     "参与分配",
@@ -102,12 +106,20 @@ export function Members() {
                   <tr key={m.id}>
                     <td>
                       <HistoryButton m={m} />
+                      {m.code && <p>{m.code}</p>}
                     </td>
                     <td>{m.aliases.join("、") || "—"}</td>
+                    <td>{m.nicknames?.join("、") || "—"}</td>
                     <td>{m.owner || "—"}</td>
-                    <td>{m.joined}</td>
+                    <td>{m.joined || "—"}</td>
                     <td>{m.participate ? "是" : "否"}</td>
-                    <td>{m.active ? "在队" : "已退队"}</td>
+                    <td>
+                      {m.active === null
+                        ? "待确认"
+                        : m.active
+                          ? "在队"
+                          : "已退队"}
+                    </td>
                     <td>{m.note}</td>
                     <td>
                       <button onClick={() => edit(m)}>编辑</button>{" "}
@@ -120,7 +132,11 @@ export function Members() {
                           )
                         }
                       >
-                        {m.active ? "退队" : "恢复"}
+                        {m.active === null
+                          ? "确认在队"
+                          : m.active
+                            ? "退队"
+                            : "恢复"}
                       </button>
                     </td>
                   </tr>
@@ -154,25 +170,48 @@ export function Members() {
               ];
               rename(m, name);
               m.aliases = m.aliases.filter((n) => n !== m.name && n);
+              m.code = value("code") || undefined;
+              m.nicknames = [
+                ...new Set(
+                  value("nicknames")
+                    .split(/[,，、\n]/)
+                    .map((n) => n.trim())
+                    .filter((n) => n && n !== m.name && !m.aliases.includes(n)),
+                ),
+              ];
+              const keys = identifiers(m);
               if (
                 !name ||
-                [name, ...m.aliases].some((n) =>
+                new Set(keys).size !== keys.length ||
+                keys.some((n) =>
                   match(
                     s.members.filter((x) => x.id !== m.id),
                     n,
                   ),
                 )
               )
-                return alert("昵称不能为空或与其他档案的昵称、历史昵称冲突");
+                return alert(
+                  "昵称不能为空，成员编号、昵称、旧名和别称不能冲突",
+                );
               Object.assign(m, {
                 owner: value("owner"),
                 note: value("note"),
                 joined: value("joined"),
-                active: f.has("active"),
+                active:
+                  value("active") === "unknown"
+                    ? null
+                    : value("active") === "yes",
                 participate: f.has("participate"),
               });
               update((s) => {
                 const i = s.members.findIndex((x) => x.id === m.id);
+                if (i >= 0 && draft.name !== m.name)
+                  for (const p of s.periods) {
+                    const r = p.readings[m.id];
+                    if (r && !r.recordedName)
+                      r.recordedName =
+                        p.stats.find((x) => x.id === m.id)?.name ?? draft.name;
+                  }
                 if (i < 0) s.members.push(m);
                 else s.members[i] = m;
               });
@@ -182,6 +221,23 @@ export function Members() {
             <label>
               游戏昵称
               <input name="name" required defaultValue={draft.name} />
+            </label>
+            <label>
+              成员编号
+              <input
+                name="code"
+                defaultValue={draft.code}
+                readOnly={!!draft.code}
+                placeholder="可选，保存后固定"
+              />
+            </label>
+            <label>
+              别称
+              <input
+                name="nicknames"
+                defaultValue={draft.nicknames?.join("、")}
+                placeholder="多个用逗号分隔"
+              />
             </label>
             <p>
               改名自动保留旧昵称。历史昵称：{draft.aliases.join("、") || "无"}
@@ -208,12 +264,7 @@ export function Members() {
             </datalist>
             <label>
               加入时间
-              <input
-                type="date"
-                name="joined"
-                required
-                defaultValue={draft.joined}
-              />
+              <input type="date" name="joined" defaultValue={draft.joined} />
             </label>
             <label>
               备注
@@ -221,12 +272,21 @@ export function Members() {
             </label>
             <div className="actions">
               <label>
-                <input
-                  type="checkbox"
+                状态
+                <select
                   name="active"
-                  defaultChecked={draft.active}
-                />
-                在队
+                  defaultValue={
+                    draft.active === null
+                      ? "unknown"
+                      : draft.active
+                        ? "yes"
+                        : "no"
+                  }
+                >
+                  <option value="yes">在队</option>
+                  <option value="no">已退队</option>
+                  <option value="unknown">待确认</option>
+                </select>
               </label>
               <label>
                 <input
@@ -472,7 +532,7 @@ export function History() {
                     {p.id === s.current ? " · 当前" : ""}
                     <p>{p.note}</p>
                   </td>
-                  <td>{p.date}</td>
+                  <td>{p.date || "日期待补"}</td>
                   <td title={p.formula.expression}>{p.formula.name}</td>
                   <td>{a.active}</td>
                   <td>{fmt(a.d, 0)}</td>
@@ -639,7 +699,14 @@ export function Preferences() {
               个周期 · {incoming.periods.filter((p) => p.locked).length}{" "}
               次已结算
             </p>
-            <p>{incoming.periods.map((p) => p.name).join("、")}</p>
+            <p>
+              {incoming.periods
+                .map(
+                  (p) =>
+                    p.name + "（" + Object.keys(p.readings).length + " 条）",
+                )
+                .join("、")}
+            </p>
             <p>
               自定义积分公式 {incoming.formulas.length} 个　
               {incoming.formulas.map((f) => f.name).join("、")}

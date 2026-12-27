@@ -50,9 +50,12 @@ export function HistoryButton({ m, label }: { m: Member; label?: string }) {
       </button>
       {show && (
         <Dialog wide title={m.name + " · 个人档案"} close={() => toggle(false)}>
-          <p>UUID　{m.id}</p>
           <p>
-            加入时间　{m.joined}　所属玩家　{m.owner || "—"}
+            {m.code && "成员编号　" + m.code + "　"}UUID　{m.id}
+          </p>
+          {!!m.nicknames?.length && <p>别称　{m.nicknames.join("、")}</p>}
+          <p>
+            加入时间　{m.joined || "—"}　所属玩家　{m.owner || "—"}
           </p>
           <p>
             历史昵称　{m.aliases.join("、") || "—"}　备注　{m.note || "—"}
