@@ -21,6 +21,7 @@ import {
   Users,
   Settings,
   CalendarDays,
+  CircleHelp,
   Plus,
 } from "lucide-react";
 import { newPeriod } from "./core";
@@ -28,6 +29,7 @@ import { FormulaOptions } from "./Scoring";
 import { presets, sameFormula } from "./formula";
 import { update, useFleet, openDB, backup } from "./store";
 import { Dialog } from "./UI";
+import Help, { initialHelp } from "./Help";
 import Home from "./Home";
 import Entry from "./Entry";
 import Allocation from "./Allocation";
@@ -45,6 +47,7 @@ const pages = [
 function App() {
   const { s, p, pending, notice, error } = useFleet(),
     [menu, open] = useState(false),
+    [help, setHelp] = useState(initialHelp),
     [show, set] = useState(false),
     nav = useNavigate(),
     path = useLocation().pathname;
@@ -70,6 +73,15 @@ function App() {
           <i className={error ? "failed" : ""} />
           {error ? "保存失败" : pending ? "正在保存…" : "本地存储正常"}
         </div>
+        <button
+          className="link copyright"
+          onClick={() => {
+            open(false);
+            setHelp("使用许可");
+          }}
+        >
+          © 2026 只要第二 · 使用许可
+        </button>
       </aside>
       <main>
         <header>
@@ -98,6 +110,15 @@ function App() {
           <button className="primary" onClick={() => set(true)}>
             <Plus />
             新建周期
+          </button>
+          <button
+            className="help-trigger"
+            title="使用帮助"
+            aria-label="帮助"
+            onClick={() => setHelp("快速入门")}
+          >
+            <CircleHelp />
+            <span>帮助</span>
           </button>
           <button
             className="icon gold"
@@ -133,6 +154,7 @@ function App() {
           </Routes>
         </section>
       </main>
+      {help && <Help section={help} close={() => setHelp(null)} />}
       {notice && (
         <div className="toast" role="status">
           {notice}

@@ -127,6 +127,7 @@ h2 {
   font-size: 18px;
 }
 header h2 {
+  text-wrap: balance;
   font-size: 23px;
   margin-right: auto;
 }
@@ -979,5 +980,177 @@ dialog label select {
   }
   .bar .actions label {
     max-width: 100%;
+  }
+}
+
+aside .storage {
+  padding-bottom: 6px;
+}
+button.copyright {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 auto 18px 15px;
+}
+button.copyright:hover {
+  color: var(--accent);
+}
+dialog:has(.help-guide) {
+  width: min(560px, 95vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog:has(.help-guide) > .bar {
+  margin-bottom: 10px;
+}
+.help-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.help-sections {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.help-sections button {
+  border: 0;
+  padding: 5px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+}
+.help-sections button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.help-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  max-height: 430px;
+}
+button.guide-step {
+  display: grid;
+  grid-template-columns: 36px 1fr 18px;
+  width: 100%;
+  text-align: left;
+  gap: 13px;
+  padding: 12px 6px;
+  border: 0;
+  white-space: normal;
+}
+.guide-step > svg:first-child {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  background: var(--input);
+  color: var(--accent);
+  border-radius: 9px;
+}
+.guide-step > svg:last-child {
+  color: var(--muted);
+}
+.guide-step strong {
+  font-size: 15px;
+}
+.guide-step span span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.help-body details {
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.help-body summary {
+  color: var(--fg);
+  font-weight: 550;
+  cursor: pointer;
+}
+.help-body details[open] summary {
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+.license-copy {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  padding-right: 6px;
+}
+.license-copy p {
+  margin-top: 4px;
+}
+.help-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.help-credits .link {
+  font-size: 13px;
+}
+@media (max-width: 700px) {
+  button.help-trigger {
+    padding: 0;
+    min-width: 30px;
+    font-size: 17px;
+    border: 0;
+  }
+  .help-trigger span {
+    display: none;
+  }
+  header h2 {
+    min-width: 0;
+    font-size: 15px;
+  }
+  .help-guide {
+    gap: 8px;
+  }
+  button.guide-step {
+    padding: 9px 2px;
+    gap: 9px;
+  }
+  .guide-step span span {
+    font-size: 13px;
+  }
+  .help-credits {
+    justify-content: center;
+    column-gap: 12px;
+    padding-top: 5px;
+  }
+  .help-guide .bar label {
+    font-size: 13px;
+  }
+}
+@media (max-width: 365px) {
+  header h2 {
+    display: none;
+  }
+  header .period {
+    margin-right: auto;
+    width: 89px;
+  }
+}
+@media (max-height: 530px) {
+  dialog:has(.help-guide) {
+    overflow: auto;
+  }
+  .help-body,
+  .help-guide {
+    min-height: auto;
+    max-height: none;
+    overflow: visible;
   }
 }

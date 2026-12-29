@@ -1,5 +1,9 @@
 # 舰队远征管理系统 · Fleet Expedition Manager
 
+**© 2026 只要第二**　[个人非商业使用许可](./LICENSE) · 个人免费使用 · 禁止商用 · 禁止二次开发
+
+本项目公开源码供查阅，原创部分著作权归只要第二所有。未经权利人另行书面授权，不得商用或二次开发。个人可为非商业用途构建和部署未修改的版本，须保留署名和许可。正常配置、自定义积分公式和分享有权分享的报表不受影响。第三方组件、字体和模型遵循各自的许可。
+
 纯前端舰队管理工具。没有登录、后端、付费服务或内置成员数据。用浏览器保存每期累计快照，按增量统计每次远征的平均伤害，按物资需求独立分组结算。
 
 > **数据保存在当前浏览器中，清除浏览器数据可能导致记录丢失，建议定期导出备份。** 更换浏览器、设备、域名、端口或站点路径前，请在「数据备份与设置」下载 JSON。公开网页的访客有各自的本地数据库，不会看到你的成员档案。备份包含明文个人记录，请私下妥善保管。
@@ -24,6 +28,8 @@ npm run preview
 构建结果在 dist。通过 HTTP 静态服务器或 HTTPS 站点访问。直接双击 index.html 无法加载模块。建议使用最新 Chrome、Edge、Firefox 或 Safari，允许 IndexedDB、WebAssembly、本地下载与剪贴板写入。UUID 需要 HTTPS 或 localhost 安全上下文。
 
 ## 首次使用
+
+首次进入网站会自动弹出使用介绍。点击顶部「帮助」可随时查看快速入门、常见问题和完整许可，也可设置下次进入时是否显示介绍。这个偏好仅保存在当前浏览器，不随舰队数据备份或恢复。
 
 1. 在设置中修改舰队名称。首个空白周期已创建，名称、日期和备注可在「远征数据录入」修改。新建周期按创建顺序追加，自动读取**紧邻上一期**的累计记录。更改日期不会重新排序。
 2. 在「成员管理」新增档案，或在录入页粘贴全队数据。每个账号有独立 UUID。编辑昵称保留旧名，也能补充历史昵称。导入时仅按去掉首尾空格后的昵称或历史昵称精确匹配。相似名字不会自动合并。退队后保留档案及历史，恢复后可重新分配。所属玩家相同用于关联查找，积分合并需在具体物资组指定。
@@ -97,7 +103,7 @@ Dexie 在 IndexedDB 内以整体事务写入，检查版本以防多标签互相
 
 ```sh
 git init -b main
-git add .github .gitignore src public package.json package-lock.json tsconfig.json vite.config.ts index.html README.md
+git add .github .gitignore src public package.json package-lock.json tsconfig.json vite.config.ts index.html README.md LICENSE
 git commit -m "发布舰队远征管理系统"
 git remote add origin https://github.com/OWNER/REPOSITORY.git
 git push -u origin main

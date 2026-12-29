@@ -21,7 +21,12 @@ export function Dialog({
     return () => d.close();
   }, []);
   return (
-    <dialog ref={ref} onCancel={close} className={wide ? "wide" : ""}>
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={close}
+      className={wide ? "wide" : ""}
+    >
       <div className="bar mb-4">
         <h2>{title}</h2>
         <button aria-label="关闭" className="icon" onClick={close}>
