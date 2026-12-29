@@ -191,7 +191,7 @@ export default function Help({
           <button className="link" onClick={() => choose("使用许可")}>
             © 2026 只要第二
           </button>
-          <span>个人免费使用 · 禁止商用 · 禁止二次开发</span>
+          <span>个人免费使用 · 允许二次开发 · 禁止商用及盈利</span>
         </div>
         <div className="bar">
           <label>
